@@ -13,7 +13,7 @@ hl.monitor({
 	output = "HDMI-A-1",
 	mode = "preferred",
 	position = "0x0",
-	scale = "0.8",
+	scale = "0.83",
 	transform = 0,
 })
 
@@ -21,7 +21,7 @@ hl.monitor({
 	output = "HDMI-A-2",
 	mode = "preferred",
 	position = "0x0",
-	scale = "0.8",
+	scale = "0.83",
 	transform = 0,
 })
 
@@ -29,7 +29,7 @@ hl.monitor({
 	output = "DP-2",
 	mode = "preferred",
 	position = "2313x-970",
-	scale = "0.8",
+	scale = "0.83",
 	transform = 1,
 })
 
@@ -37,7 +37,7 @@ hl.monitor({
 	output = "eDP-1",
 	mode = "preferred",
 	position = "2313x-970",
-	scale = "0.8",
+	scale = "0.83",
 	transform = 1,
 })
 
@@ -113,6 +113,8 @@ hl.env(
 		.. "/dev/Android/Sdk/platform-tools:"
 		.. home
 		.. "/dev/Android/Sdk/cmdline-tools/20.0/bin:"
+		.. home
+		.. "/dev/Android/Sdk/emulator:"
 		.. home
 		.. "/.local/bin"
 )
