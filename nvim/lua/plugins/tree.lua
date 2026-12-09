@@ -71,6 +71,9 @@ return {
 		vim.api.nvim_create_autocmd("QuitPre", {
 			nested = true,
 			callback = function()
+				if vim.g.runner_closing then
+					return
+				end
 				local wins = vim.api.nvim_list_wins()
 				local tree_wins = {}
 				for _, w in ipairs(wins) do

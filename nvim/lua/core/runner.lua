@@ -25,18 +25,18 @@ end
 
 local function close_existing()
 	stop_running_job()
+	vim.g.runner_closing = true
 	if is_valid_win(state.win) and #vim.api.nvim_tabpage_list_wins(0) > 1 then
 		pcall(vim.api.nvim_win_close, state.win, true)
 	end
 	if is_valid_buf(state.buf) then
 		pcall(vim.api.nvim_buf_delete, state.buf, { force = true })
 	end
+	vim.g.runner_closing = false
 	state.win = nil
 	state.buf = nil
 end
 
--- Closes the runner window/buffer and sends focus back to wherever the
--- user ran the command from (falls back to the first other window).
 local function return_to_code()
 	stop_running_job()
 
@@ -49,12 +49,16 @@ local function return_to_code()
 	state.finished = false
 	state.prev_win = nil
 
+	vim.g.runner_closing = true
+
 	if is_valid_win(win_to_close) and #vim.api.nvim_tabpage_list_wins(0) > 1 then
 		pcall(vim.api.nvim_win_close, win_to_close, true)
 	end
 	if is_valid_buf(buf_to_wipe) then
 		pcall(vim.api.nvim_buf_delete, buf_to_wipe, { force = true })
 	end
+
+	vim.g.runner_closing = false
 
 	if is_valid_win(prev_win) then
 		pcall(vim.api.nvim_set_current_win, prev_win)
@@ -66,10 +70,13 @@ local function open_terminal(cmd)
 
 	close_existing()
 
+	local term_buf = vim.api.nvim_create_buf(false, true)
+
 	vim.cmd("botright split")
 	state.win = vim.api.nvim_get_current_win()
 	state.prev_win = return_win
 	state.finished = false
+	vim.api.nvim_win_set_buf(state.win, term_buf)
 	vim.cmd("resize 20")
 
 	local ok, job_id
@@ -77,18 +84,22 @@ local function open_terminal(cmd)
 		state.job_id = nil
 		state.finished = true
 	end
+	local opts_common = { on_exit = on_exit }
 	if vim.fn.has("nvim-0.11") == 1 then
-		ok, job_id = pcall(vim.fn.jobstart, cmd, {
-			term = true,
-			on_exit = on_exit,
-		})
+		ok, job_id = pcall(function()
+			return vim.api.nvim_buf_call(term_buf, function()
+				return vim.fn.jobstart(cmd, vim.tbl_extend("force", opts_common, { term = true }))
+			end)
+		end)
 	else
-		ok, job_id = pcall(vim.fn.termopen, cmd, {
-			on_exit = on_exit,
-		})
+		ok, job_id = pcall(function()
+			return vim.api.nvim_buf_call(term_buf, function()
+				return vim.fn.termopen(cmd, opts_common)
+			end)
+		end)
 	end
 
-	state.buf = vim.api.nvim_get_current_buf()
+	state.buf = term_buf
 
 	if ok then
 		state.job_id = job_id
@@ -109,10 +120,6 @@ local function open_terminal(cmd)
 		end,
 	})
 
-	-- Pressing Enter once the program has finished closes the runner and
-	-- returns focus to the code. While the job is still running, Enter is
-	-- left alone so it can still reach interactive programs (REPLs, Flutter
-	-- CLI prompts, etc).
 	local function maybe_close_on_enter()
 		if state.finished and state.buf == this_buf then
 			return_to_code()
@@ -229,7 +236,9 @@ end
 function M.toggle_window()
 	if is_valid_win(state.win) then
 		if #vim.api.nvim_tabpage_list_wins(0) > 1 then
-			vim.api.nvim_win_close(state.win, true)
+			vim.g.runner_closing = true
+			pcall(vim.api.nvim_win_close, state.win, true)
+			vim.g.runner_closing = false
 		end
 		state.win = nil
 		return
