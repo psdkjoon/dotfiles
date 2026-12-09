@@ -4,6 +4,8 @@ local state = {
 	buf = nil,
 	win = nil,
 	job_id = nil,
+	prev_win = nil,
+	finished = false,
 }
 
 local function is_valid_win(win)
@@ -33,26 +35,56 @@ local function close_existing()
 	state.buf = nil
 end
 
+-- Closes the runner window/buffer and sends focus back to wherever the
+-- user ran the command from (falls back to the first other window).
+local function return_to_code()
+	stop_running_job()
+
+	local win_to_close = state.win
+	local buf_to_wipe = state.buf
+	local prev_win = state.prev_win
+
+	state.win = nil
+	state.buf = nil
+	state.finished = false
+	state.prev_win = nil
+
+	if is_valid_win(win_to_close) and #vim.api.nvim_tabpage_list_wins(0) > 1 then
+		pcall(vim.api.nvim_win_close, win_to_close, true)
+	end
+	if is_valid_buf(buf_to_wipe) then
+		pcall(vim.api.nvim_buf_delete, buf_to_wipe, { force = true })
+	end
+
+	if is_valid_win(prev_win) then
+		pcall(vim.api.nvim_set_current_win, prev_win)
+	end
+end
+
 local function open_terminal(cmd)
+	local return_win = vim.api.nvim_get_current_win()
+
 	close_existing()
 
 	vim.cmd("botright split")
 	state.win = vim.api.nvim_get_current_win()
+	state.prev_win = return_win
+	state.finished = false
 	vim.cmd("resize 20")
 
 	local ok, job_id
+	local function on_exit()
+		state.job_id = nil
+		state.finished = true
+	end
 	if vim.fn.has("nvim-0.11") == 1 then
 		ok, job_id = pcall(vim.fn.jobstart, cmd, {
 			term = true,
-			on_exit = function()
-				state.job_id = nil
-			end,
+			on_exit = on_exit,
 		})
 	else
 		ok, job_id = pcall(vim.fn.termopen, cmd, {
-			on_exit = function()
-				state.job_id = nil
-			end,
+			on_exit = on_exit,
 		})
 	end
 
@@ -71,8 +103,31 @@ local function open_terminal(cmd)
 				state.buf = nil
 				state.win = nil
 				state.job_id = nil
+				state.finished = false
+				state.prev_win = nil
 			end
 		end,
+	})
+
+	-- Pressing Enter once the program has finished closes the runner and
+	-- returns focus to the code. While the job is still running, Enter is
+	-- left alone so it can still reach interactive programs (REPLs, Flutter
+	-- CLI prompts, etc).
+	local function maybe_close_on_enter()
+		if state.finished and state.buf == this_buf then
+			return_to_code()
+		else
+			-- Not finished yet: pass a literal <CR> through to the terminal.
+			local chan = state.job_id
+			if chan ~= nil then
+				pcall(vim.fn.chansend, chan, "\r")
+			end
+		end
+	end
+
+	vim.keymap.set({ "n", "t" }, "<CR>", maybe_close_on_enter, {
+		buffer = this_buf,
+		desc = "Close runner and return to code (when finished)",
 	})
 
 	vim.cmd("startinsert")
