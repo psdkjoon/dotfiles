@@ -21,6 +21,7 @@ return {
 					"jsonls",
 					"rust_analyzer",
 					"gh_actions_ls",
+					"kotlin_language_server",
 				},
 				all = {
 					"tree-sitter-cli",
@@ -39,6 +40,8 @@ return {
 					"jsonls",
 					"rust_analyzer",
 					"gh_actions_ls",
+					"kotlin-language-server",
+					"ktfmt",
 				},
 			}
 			require("mason").setup({ ui = { border = "rounded" } })
@@ -51,9 +54,15 @@ return {
 			})
 			local capabilities = require("cmp_nvim_lsp").default_capabilities()
 			for _, server in ipairs(tools.servers) do
-				vim.lsp.config(server, {
+				local opts = {
 					capabilities = capabilities,
-				})
+				}
+				if server == "kotlin_language_server" then
+					opts.init_options = {
+						storagePath = vim.fn.stdpath("cache") .. "/kotlin_language_server",
+					}
+				end
+				vim.lsp.config(server, opts)
 				vim.lsp.enable(server)
 			end
 			local sev = vim.diagnostic.severity

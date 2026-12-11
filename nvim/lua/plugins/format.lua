@@ -15,6 +15,7 @@ return {
 				css = { "prettier" },
 				json = { "prettier" },
 				rust = { "rustfmt" },
+				kotlin = { "ktfmt" },
 				dart = { "dart_format", lsp_format = "prefer" },
 			},
 			default_format_opts = { lsp_format = "fallback", timeout_ms = 2000 },
